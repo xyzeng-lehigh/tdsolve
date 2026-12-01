@@ -1,0 +1,519 @@
+#!/usr/bin/env python3
+"""mu_study.py - the dependence of the growth rate on the Neumann eigenvalue mu
+for the potassium model of the paper (Section 2: equations (2.1)-(2.2), linear
+stability (2.37)-(2.44), lambda+(mu) decreasing in mu), computed with TDSolve.
+
+The parameters are given in the notation of the paper. The script writes an
+input file for TumorDynRun (prob_id 3, framework 3, exactly the format of
+manual/doc/potassium.tex), runs it, projects the solution onto the radially
+symmetric Neumann eigenfunctions psi_k (of the discrete Laplacian) and fits the growth rate of each mode.
+The TDSolve source code is not changed.
+
+Two studies
+-----------
+  modes : ONE run; growth rates of the modes k = 0..kmax, i.e. mu_k = (z_k/R)^2.
+      python3 mu_study.py modes  --dim 2 --R 1
+  radius: several runs with different domain radii R; mu_1 = (z_1/R)^2 changes
+          continuously with R, the homogeneous mode (mu_0 = 0) does not.
+      python3 mu_study.py radius --dim 2 --R-list 0.2 0.25 0.3 0.4 0.6 1 2
+  compare01: mu_0 = 0 (homogeneous mode) against mu_1 (first non-constant mode):
+          growth rates, the gap Delta = lambda+(mu_0) - lambda+(mu_1), the decay of
+          the non-uniform part relative to the mean, |Y_1/Y_0| ~ exp(-Delta t), and
+          the critical radius R_c below which only mode 0 grows (R0 > 1).
+      python3 mu_study.py compare01 --dim 2 --R-list 0.2 0.5 1
+
+Common options (paper notation, defaults in brackets)
+  --theta [1]  infection rate theta     --delta [1]   death rate delta
+  --a [1]      K+ release a              --b [4]       virus release b
+  --d3 [0.01]  virus diffusion d3        --d4 [0.01]   K+ diffusion d4
+  --gamma3 [1] virus decay gamma3        --gamma4 [0.5] K+ decay gamma4
+  --kappa [8]  steepness of h            --phis [25]   threshold phi_s of h
+  --c0 [1]     cell density c0 (all cells uninfected at t = 0: phi1 = c0)
+  --dim [1]    1 slab, 2 disk, 3 ball    --R [1]       radius of the domain
+  --Nx [100] --dt [0.01] --T [15] --init [1e-7]  (numerics, see below)
+  --exe [found automatically]  --out [shichen_potassium/runs/mu_study]
+
+The smooth blocking function is the logistic one, h(p) = 1/(1 + exp(kappa (p - phi_s))),
+so h0 = h(0) = 1/(1 + exp(-kappa phi_s)).  Paper -> input file:
+  B1/grow_neg_virus = theta,  B1/grow_block = 1,  B2/grow_neg = delta,  B2/grow_block = 0,
+  V/burst = b, V/burst_block = 1, V/diffusion = d3, V/grow_neg = gamma3,
+  P/burst = a, P/diffusion = d4, P/grow_neg = gamma4, P/slope = kappa/2, P/threshold = phi_s,
+  theta (outside the block) = c0, no ie_ratio (so rho = 1), enable_delay = 0, r_0 = R.
+  (The code stores B1, B2, B3 as fractions of c0; the paper's densities are c0 times these.)
+
+Theory: around (c0, 0, 0, 0) mode k grows like exp(lambda+(mu_k) t) with
+  lambda+(mu) = -(delta + q)/2 + sqrt((delta - q)^2 + 4 b delta theta h0^2 c0)/2,
+  q = gamma3 + theta h0 c0 + d3 mu;   R0 = b theta h0^2 c0 / (gamma3 + theta h0 c0).
+Radially symmetric Neumann modes on the ball of radius R (TDSolve only has radial
+solutions):  dim 1: cos(z r/R), z = k pi;  dim 2: J0(z r/R), J0'(z) = 0;
+dim 3: sin(z r/R)/(z r/R), tan z = z;  mu_k = (z_k/R)^2.
+
+Numerics: the initial condition of TDSolve is phi1 = c0, phi2 = phi4 = 0 and
+N_V = --init viruses in the innermost mesh interval; this point source excites
+every mode. The run has to stay linear AND above the absolute tolerances of the
+solver (a Newton step is skipped below a residual of 1e-12, hard-coded):
+  * R0 > 1: N_V = 1e-9 and newton_tol = 1e-14 (default --ntol). With
+    N_V = 1e-5 the nonlinear terms shift the rates of the decaying modes by
+    about 1e-2, with 1e-7 by about 3e-3.
+  * R0 <= 1: everything decays, nonlinear effects stay small, and N_V = 1e-5
+    keeps the values above the tolerance (with 1e-9 the rates are wrong by 0.1).
+The fit uses only the times at which the total of phi1 has dropped by less than 0.1 %.
+The solution is projected onto the eigenvectors of TDSolve's own discrete
+radial Laplacian (so the modes separate exactly); its eigenvalues mu_k(h)
+differ from the exact mu_k by O(dr^2). Backward Euler changes a rate lambda to
+-ln(1 - lambda dt)/dt (about lambda + lambda^2 dt/2). "theory(mu_h)" includes
+both effects and is what the code should reproduce to the Newton tolerance;
+"theory" is the exact lambda+(mu_k) of the paper.
+"""
+import argparse
+import csv
+import os
+import subprocess
+import sys
+
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+CAT, INK2, GRID = ["#257de0", "#f47230", "#00b894"], "#666666", "#e6e6e6"
+plt.rcParams.update({
+    "font.size": 10, "axes.edgecolor": INK2, "xtick.color": INK2, "ytick.color": INK2,
+    "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.6, "axes.spines.top": False,
+    "axes.spines.right": False, "lines.linewidth": 1.8, "legend.frameon": False,
+    "figure.dpi": 150, "savefig.bbox": "tight", "figure.constrained_layout.use": True,
+})
+
+TEMPLATE = """// Generated by mu_study.py from the parameters of the paper (Section 2):
+//   theta={theta:g} delta={delta:g} a={a:g} b={b:g} d3={d3:g} d4={d4:g}
+//   gamma3={gamma3:g} gamma4={gamma4:g} kappa={kappa:g} phi_s={phis:g} c0={c0:g}
+// Input format: manual/doc/potassium.tex of TDSolve.
+prob_id   = 3
+framework = 3
+dimension = {dim}
+r_0       = {R:.17g}
+theta     = {c0:.17g}
+
+potassium
+  global
+    enable_delay   = 0.0
+  end
+  B1
+    grow_neg_virus = {theta:.17g}
+    grow_block     = 1.0
+  end
+  B2
+    grow_neg       = {delta:.17g}
+    grow_block     = 0.0
+  end
+  P
+    grow_neg       = {gamma4:.17g}
+    diffusion      = {d4:.17g}
+    slope          = {slope:.17g}
+    threshold      = {phis:.17g}
+    burst          = {a:.17g}
+  end
+  V
+    grow_neg       = {gamma3:.17g}
+    diffusion      = {d3:.17g}
+    init_num       = {init:.17g}
+    burst          = {b:.17g}
+    burst_block    = 1.0
+  end
+end
+
+Nx             = {Nx}
+Tinit          = 0.0
+Tterm          = {T:.17g}
+dt_init        = {dt:.17g}
+dt_max         = {dt:.17g}
+dt_min         = {dt:.17g}
+dt_growth      = 1.0
+max_iter       = 10000000
+
+assemble       = 1
+time_method    = 0
+newton_iter    = 100
+newton_tol     = {ntol:.3g}
+lsysType       = DIR
+lsysPrint      = 0
+newton_display = 0
+silence_screen = 1
+
+Tfreq          = {Tfreq:.17g}
+outputDataFile = sol.dat
+radiusDataFile = rad.dat
+"""
+
+
+
+def find_exe():
+    """TumorDynRun: $TDS_EXE, else the TDSolve top folder above this script
+    (the script lives in <TDSolve>/shichen_potassium/scripts/), else ~/tdsolve."""
+    if os.environ.get("TDS_EXE"):
+        return os.environ["TDS_EXE"]
+    d = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(4):
+        d = os.path.dirname(d)
+        for name in ("TumorDynRun", os.path.join("build", "TumorDynRun")):
+            if os.path.exists(os.path.join(d, name)):
+                return os.path.join(d, name)
+    return os.path.expanduser("~/tdsolve/TumorDynRun")
+
+# ------------------------------------------------------------------ theory
+def h0(P):
+    return 1.0 / (1.0 + np.exp(-P.kappa * P.phis)) if P.kappa > 0 else 1.0
+
+
+def lam_plus(P, mu):
+    h = h0(P)
+    q = P.gamma3 + P.theta * h * P.c0 + P.d3 * np.asarray(mu, float)
+    return -(P.delta + q) / 2 + 0.5 * np.sqrt((P.delta - q) ** 2 + 4 * P.b * P.delta * P.theta * h * h * P.c0)
+
+
+def lam_be(lam, dt):
+    """Growth rate of backward Euler for the rate lam."""
+    return -np.log(1.0 - lam * dt) / dt
+
+
+def R0(P):
+    h = h0(P)
+    return P.b * P.theta * h * h * P.c0 / (P.gamma3 + P.theta * h * P.c0)
+
+
+def radial_zeros(dim, kmax):
+    if dim == 1:
+        return np.arange(kmax + 1) * np.pi
+    from scipy.optimize import brentq
+    if dim == 2:
+        from scipy.special import jn_zeros
+        return np.concatenate([[0.0], jn_zeros(1, kmax)])      # J0' = -J1
+    z = [0.0]
+    for n in range(1, kmax + 1):                                 # tan z = z
+        z.append(brentq(lambda x: np.tan(x) - x, n * np.pi + 1e-9, n * np.pi + np.pi / 2 - 1e-9))
+    return np.array(z)
+
+
+def psi(dim, z, x):
+    if z == 0:
+        return np.ones_like(x)
+    if dim == 1:
+        return np.cos(z * x)
+    if dim == 2:
+        from scipy.special import j0
+        return j0(z * x)
+    return np.sin(z * x) / (z * x)
+
+
+# ------------------------------------------------------------------ TDSolve
+def read_sol(path):
+    lines = [l.split() for l in open(path).read().splitlines()]
+    times, data, i, xf = [], [], 1, None
+    while i < len(lines):
+        if len(lines[i]) < 5:
+            i += 1
+            continue
+        t, nx = float(lines[i][0]), int(lines[i][3])
+        block = np.array([[float(v) for v in lines[i + 1 + j]] for j in range(nx)])
+        xf = np.array([float(lines[i + 1 + nx + j][0]) for j in range(nx + 1)])
+        if not times or t != times[-1]:
+            times.append(t)
+            data.append(block)
+        i += 2 + 2 * nx
+    return np.array(times), np.array(data), xf
+
+
+def run_tdsolve(P, folder):
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "input.hcl"), "w") as f:
+        f.write(TEMPLATE.format(slope=P.kappa / 2, Tfreq=max(P.dt, P.T / 60), **vars(P)))
+    for old in ("sol.dat", "rad.dat"):              # rad.dat is appended by TDSolve
+        if os.path.exists(os.path.join(folder, old)):
+            os.remove(os.path.join(folder, old))
+    with open(os.path.join(folder, "report"), "w") as rep:
+        subprocess.run([P.exe, "-i", "input.hcl"], cwd=folder, stdout=rep, stderr=subprocess.STDOUT)
+    rep = open(os.path.join(folder, "report")).read()
+    if "Warning" in rep or "not converging" in rep:
+        print(f"  check {folder}/report: it contains warnings")
+    t, data, xf = read_sol(os.path.join(folder, "sol.dat"))
+    if abs(t[-1] - P.T) > 1e-8:
+        sys.exit(f"{folder}: the run stopped at t = {t[-1]}; see {folder}/report")
+    return t, data, xf
+
+
+def discrete_modes(P, xc, xf, kmax):
+    """Eigenpairs of TDSolve's radial finite-volume Laplacian (potassium.tex, Sec. 4):
+    (L u)_i = [ f_{i+1/2}^{d-1}(u_{i+1}-u_i) - f_{i-1/2}^{d-1}(u_i-u_{i-1}) ] / (r_i^{d-1} dr^2),
+    no flux at r = 0 and r = R. Written as K u = mu W u with K symmetric and
+    W = diag(r_i^{d-1}); the eigenvectors are W-orthogonal."""
+    from scipy.linalg import eigh
+    n, dr = len(xc), xf[1] - xf[0]
+    g = xf ** (P.dim - 1) / dr ** 2
+    K = np.zeros((n, n))
+    for i in range(n - 1):
+        K[i, i] += g[i + 1]; K[i + 1, i + 1] += g[i + 1]
+        K[i, i + 1] -= g[i + 1]; K[i + 1, i] -= g[i + 1]
+    w = xc ** (P.dim - 1)
+    mu, vec = eigh(K, np.diag(w))
+    return mu[: kmax + 1], vec[:, : kmax + 1], w
+
+
+def mode_rates(P, t, data, xf, ks):
+    """Fitted growth rates of the projections of (phi2 + phi3) onto the discrete
+    Neumann modes ks. Returns (mu_k continuous, mu_k discrete, rate, window)."""
+    omega = {1: 2.0, 2: np.pi, 3: 4.0 * np.pi / 3.0}[P.dim]
+    vol = omega * (xf[1:] ** P.dim - xf[:-1] ** P.dim)
+    xc = data[0][:, 0]
+    b1, b2, v = data[:, :, 1], data[:, :, 2], data[:, :, 6]
+    tot = b1 @ vol
+    lin = (t >= 2.0) & (1 - tot / tot[0] < 1e-3)
+    zs = radial_zeros(P.dim, max(ks))
+    mud, vec, w = discrete_modes(P, xc, xf, max(ks))
+    out = []
+    for k in ks:
+        Y = (b2 + v) @ (vec[:, k] * w)
+        m = lin & (np.abs(Y) > 1e-11 * np.abs(Y[1]))
+        rate = np.polyfit(t[m], np.log(np.abs(Y[m])), 1)[0] if m.sum() >= 4 else np.nan
+        out.append(((zs[k] / P.R) ** 2, mud[k], rate,
+                    (t[m][0], t[m][-1]) if m.sum() else (np.nan, np.nan)))
+    return out
+
+
+# ------------------------------------------------------------------ studies
+def header(P):
+    print(f"paper parameters: theta={P.theta:g} delta={P.delta:g} a={P.a:g} b={P.b:g} "
+          f"d3={P.d3:g} d4={P.d4:g} gamma3={P.gamma3:g} gamma4={P.gamma4:g} "
+          f"kappa={P.kappa:g} phi_s={P.phis:g} c0={P.c0:g}")
+    print(f"h0 = {h0(P):.6g}, R0(c0) = {R0(P):.6g}, dimension {P.dim}, Nx = {P.Nx}, dt = {P.dt:g}, "
+          f"N_V = {P.init:g}, newton_tol = {P.ntol:g}")
+    if P.d3 > 0:
+        mu_star = (P.delta * (P.gamma3 + P.theta * h0(P) * P.c0) * (R0(P) - 1)) / (P.delta * P.d3)
+        if mu_star > 0:
+            print(f"lambda+(mu) = 0 at mu* = {mu_star:.6g} (modes with mu < mu* grow)")
+
+
+def write_csv(path, head, rows):
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(head)
+        w.writerows(rows)
+
+
+def study_modes(P):
+    folder = os.path.join(P.out, f"modes_dim{P.dim}_R{P.R:g}")
+    header(P)
+    t, data, xf = run_tdsolve(P, folder)
+    ks = list(range(P.kmax + 1))
+    res = mode_rates(P, t, data, xf, ks)
+    rows = []
+    print("theory(mu_h): lambda+ at the eigenvalue of the discrete Laplacian, corrected for backward Euler")
+    print(f"{'k':>3} {'mu_k':>10} {'mu_k (h)':>10} {'theory':>10} {'theory(mu_h)':>12} {'measured':>10} {'diff':>9}")
+    for k, (mu, muh, rate, win) in zip(ks, res):
+        lt = float(lam_plus(P, mu))
+        lh = lam_be(float(lam_plus(P, muh)), P.dt)
+        rows.append([k, mu, muh, lt, lh, rate, rate - lh, win[0], win[1]])
+        print(f"{k:3d} {mu:10.5g} {muh:10.5g} {lt:10.6f} {lh:12.6f} {rate:10.6f} {rate-lh:9.1e}")
+    write_csv(os.path.join(folder, "modes.csv"),
+              ["k", "mu_k", "mu_k_discrete", "lambda_theory", "lambda_theory_discrete",
+               "lambda_measured", "diff", "t0", "t1"], rows)
+
+    fig, ax = plt.subplots(figsize=(6.8, 4.2))
+    mus = np.linspace(0, max(r[1] for r in rows) * 1.05, 400)
+    ax.plot(mus, lam_plus(P, mus), color=CAT[0], label="theory λ₊(μ)")
+    ax.plot([r[1] for r in rows], [r[5] for r in rows], "o", color=CAT[1], ms=7, mec="white",
+            mew=1.5, label="TDSolve, mode k")
+    for r in rows:
+        ax.annotate(f"k={r[0]}", (r[1], r[5]), xytext=(5, 5), textcoords="offset points",
+                    fontsize=8, color=INK2)
+    ax.axhline(0, color=INK2, lw=0.8)
+    geo = {1: "slab", 2: "disk", 3: "ball"}[P.dim]
+    ax.set(xlabel="Neumann eigenvalue μ", ylabel="growth rate",
+           title=f"Radial modes ({geo}, R = {P.R:g}, d₃ = {P.d3:g}, γ₃ = {P.gamma3:g}, R₀ = {R0(P):.3g})")
+    ax.legend()
+    fig.savefig(os.path.join(folder, "modes_mu.png"))
+    print(f"written to {folder}/: input.hcl sol.dat modes.csv modes_mu.png")
+
+
+def study_radius(P):
+    header(P)
+    rows = []
+    print(f"{'R':>7} {'mu_1':>10} {'theory':>10} {'theory(h)':>11} {'measured':>10} "
+          f"{'mu_0 rate':>10}")
+    for R in P.R_list:
+        P.R = R
+        folder = os.path.join(P.out, f"radius_dim{P.dim}", f"R{R:g}")
+        t, data, xf = run_tdsolve(P, folder)
+        (mu0, _, r0, _), (mu1, mu1h, r1, _) = mode_rates(P, t, data, xf, [0, 1])
+        lt = float(lam_plus(P, mu1))
+        lh = lam_be(float(lam_plus(P, mu1h)), P.dt)
+        rows.append([R, mu1, lt, lh, r1, r0])
+        print(f"{R:7.4g} {mu1:10.5g} {lt:10.6f} {lh:11.6f} {r1:10.6f} {r0:10.6f}")
+    folder = os.path.join(P.out, f"radius_dim{P.dim}")
+    write_csv(os.path.join(folder, "radius.csv"),
+              ["R", "mu_1", "lambda1_theory", "lambda1_theory_discrete", "lambda1_measured",
+               "lambda0_measured"], rows)
+
+    fig, ax = plt.subplots(1, 2, figsize=(12, 4.2))
+    mus = np.linspace(0, max(r[1] for r in rows) * 1.05, 400)
+    ax[0].plot(mus, lam_plus(P, mus), color=CAT[0], label="theory λ₊(μ)")
+    ax[0].plot([r[1] for r in rows], [r[4] for r in rows], "o", color=CAT[1], ms=7, mec="white",
+               mew=1.5, label="TDSolve, mode 1")
+    for r in rows:
+        ax[0].annotate(f"R={r[0]:g}", (r[1], r[4]), xytext=(5, 5), textcoords="offset points",
+                       fontsize=8, color=INK2)
+    ax[0].axhline(0, color=INK2, lw=0.8)
+    ax[0].set(xlabel="μ₁ = (z₁/R)²", ylabel="growth rate", title="First non-constant mode")
+    ax[0].legend()
+    Rs = np.array([r[0] for r in rows])
+    RR = np.geomspace(Rs.min() * 0.9, Rs.max() * 1.1, 300)
+    z1 = radial_zeros(P.dim, 1)[1]
+    ax[1].plot(RR, lam_plus(P, (z1 / RR) ** 2), color=CAT[0], label="theory, mode 1")
+    ax[1].plot(Rs, [r[4] for r in rows], "o", color=CAT[1], ms=7, mec="white", mew=1.5,
+               label="TDSolve, mode 1")
+    ax[1].axhline(float(lam_plus(P, 0.0)), color=CAT[2], ls="--", label="theory, mode 0 (μ₀ = 0)")
+    ax[1].plot(Rs, [r[5] for r in rows], "s", color=CAT[2], ms=6, mec="white", mew=1.5,
+               label="TDSolve, mode 0")
+    ax[1].axhline(0, color=INK2, lw=0.8)
+    ax[1].set(xscale="log", xlabel="domain radius R", ylabel="growth rate",
+              title="Growth rate vs domain size")
+    from matplotlib.ticker import FixedLocator, NullLocator, FormatStrFormatter
+    ax[1].xaxis.set_major_locator(FixedLocator(Rs))
+    ax[1].xaxis.set_minor_locator(NullLocator())
+    ax[1].xaxis.set_major_formatter(FormatStrFormatter("%g"))
+    ax[1].legend(fontsize=8)
+    fig.savefig(os.path.join(folder, "radius_mu.png"))
+    print(f"written to {folder}/: R*/input.hcl R*/sol.dat radius.csv radius_mu.png")
+
+
+def study_compare01(P):
+    """mu_0 = 0 (homogeneous mode) versus mu_1 (first non-constant radial mode)."""
+    header(P)
+    z1 = radial_zeros(P.dim, 1)[1]
+    lam0 = float(lam_plus(P, 0.0))
+    Rc = None
+    if R0(P) > 1 and P.d3 > 0:
+        mu_star = (P.gamma3 + P.theta * h0(P) * P.c0) * (R0(P) - 1) / P.d3
+        Rc = z1 / np.sqrt(mu_star)
+        print(f"critical radius R_c = z1/sqrt(mu*) = {Rc:.6g}: for R < R_c only mode 0 grows, "
+              f"for R > R_c mode 1 grows too")
+    print(f"{'R':>6} {'mu_1':>9} | {'lam0 th':>9} {'lam0 meas':>9} | {'lam1 th':>9} {'lam1 meas':>9} | "
+          f"{'Delta th':>9} {'Delta meas':>10}")
+    rows, series = [], []
+    for R in P.R_list:
+        P.R = R
+        folder = os.path.join(P.out, f"compare01_dim{P.dim}", f"R{R:g}")
+        t, data, xf = run_tdsolve(P, folder)
+        omega = {1: 2.0, 2: np.pi, 3: 4.0 * np.pi / 3.0}[P.dim]
+        vol = omega * (xf[1:] ** P.dim - xf[:-1] ** P.dim)
+        xc = data[0][:, 0]
+        mud, vec, w = discrete_modes(P, xc, xf, 1)
+        u = data[:, :, 2] + data[:, :, 6]
+        Y0, Y1 = u @ (vec[:, 0] * w), u @ (vec[:, 1] * w)
+        tot = data[:, :, 1] @ vol
+        lin = (t >= 2.0) & (1 - tot / tot[0] < 1e-3)
+        fit = lambda Y: np.polyfit(t[lin], np.log(np.abs(Y[lin])), 1)[0]
+        l0m, l1m = fit(Y0), fit(Y1)
+        dm = np.polyfit(t[lin], np.log(np.abs(Y1[lin] / Y0[lin])), 1)[0]
+        l0t = lam_be(float(lam_plus(P, mud[0])), P.dt)
+        l1t = lam_be(float(lam_plus(P, mud[1])), P.dt)
+        mu1 = (z1 / R) ** 2
+        rows.append([R, mu1, mud[1], float(lam_plus(P, 0.0)), l0m, float(lam_plus(P, mu1)), l1m,
+                     float(lam_plus(P, 0.0) - lam_plus(P, mu1)), -dm])
+        print(f"{R:6.3g} {mu1:9.4g} | {l0t:9.5f} {l0m:9.5f} | {l1t:9.5f} {l1m:9.5f} | "
+              f"{l0t - l1t:9.5f} {-dm:10.5f}")
+        series.append((R, t, Y0, Y1, lin, xc, vec, l0t, l1t))
+    folder = os.path.join(P.out, f"compare01_dim{P.dim}")
+    write_csv(os.path.join(folder, "compare01.csv"),
+              ["R", "mu_1", "mu_1_discrete", "lambda0_theory", "lambda0_measured",
+               "lambda1_theory", "lambda1_measured", "Delta_theory", "Delta_measured"], rows)
+
+    geo = {1: "slab", 2: "disk", 3: "ball"}[P.dim]
+    n = len(series)
+    fig, ax = plt.subplots(2, n, figsize=(4.6 * n, 7.6), squeeze=False)
+    for j, (R, t, Y0, Y1, lin, xc, vec, l0t, l1t) in enumerate(series):
+        a = ax[0, j]
+        s0 = np.abs(Y0[1]); 
+        a.plot(t, np.abs(Y0) / s0, color=CAT[0], label="mode 0 (μ₀ = 0)")
+        a.plot(t, np.abs(Y1) / s0, "--", color=CAT[1], label=f"mode 1 (μ₁ = {(z1/R)**2:.3g})")
+        i0 = np.where(lin)[0][0]
+        tt = t[lin]
+        a.plot(tt, np.abs(Y0[i0]) / s0 * np.exp(l0t * (tt - t[i0])), ":", color=INK2, lw=1.2)
+        a.plot(tt, np.abs(Y1[i0]) / s0 * np.exp(l1t * (tt - t[i0])), ":", color=INK2, lw=1.2,
+               label="theory slopes")
+        a.set(yscale="log", xlabel="t", title=f"R = {R:g}: |projection| (linear phase)",
+              xlim=(0, tt[-1]))
+        if j == 0:
+            a.set_ylabel("|∫(φ₂+φ₃)ψₖ dx| (scaled)")
+        a.legend(fontsize=8)
+        b = ax[1, j]
+        ratio = np.abs(Y1 / Y0)
+        b.plot(t, ratio, color=CAT[2], label="|Y₁ / Y₀|")
+        b.plot(tt, ratio[i0] * np.exp((l1t - l0t) * (tt - t[i0])), ":", color=INK2, lw=1.2,
+               label=f"slope −Δ = {l1t - l0t:.3g}")
+        b.set(yscale="log", xlabel="t", xlim=(0, tt[-1]),
+              title="non-uniform part relative to the mean")
+        b.legend(fontsize=8)
+    fig.suptitle(f"μ₀ versus μ₁ ({geo}, d₃ = {P.d3:g}, γ₃ = {P.gamma3:g}, R₀ = {R0(P):.3g})")
+    fig.savefig(os.path.join(folder, "compare01_time.png"))
+    plt.close(fig)
+
+    fig, ax = plt.subplots(1, 2, figsize=(11.5, 4))
+    for (R, t, Y0, Y1, lin, xc, vec, l0t, l1t), c, ls in zip(series, CAT * 3, ["-", "--", ":"] * 3):
+        v = vec[:, 1] / np.max(np.abs(vec[:, 1]))
+        ax[0].plot(xc / R, v * np.sign(v[0]), ls, color=c, label=f"ψ₁, R = {R:g}")
+    ax[0].axhline(0, color=INK2, lw=0.8)
+    ax[0].set(xlabel="r / R", title="shape of mode 1 (mode 0 is constant)")
+    ax[0].legend(fontsize=8)
+    RR = np.geomspace(min(P.R_list) * 0.8, max(P.R_list) * 1.25, 300)
+    ax[1].plot(RR, np.full_like(RR, lam0), color=CAT[0], label="theory λ₊(μ₀)")
+    ax[1].plot(RR, lam_plus(P, (z1 / RR) ** 2), "--", color=CAT[1], label="theory λ₊(μ₁)")
+    ax[1].plot([r[0] for r in rows], [r[4] for r in rows], "o", color=CAT[0], ms=7, mec="white", mew=1.5,
+               label="TDSolve, mode 0")
+    ax[1].plot([r[0] for r in rows], [r[6] for r in rows], "s", color=CAT[1], ms=7, mec="white", mew=1.5,
+               label="TDSolve, mode 1")
+    ax[1].axhline(0, color=INK2, lw=0.8)
+    if Rc is not None:
+        ax[1].axvline(Rc, color=INK2, lw=1, ls="--")
+        ax[1].annotate(f"R_c = {Rc:.3g}", (Rc, ax[1].get_ylim()[0]), xytext=(4, 6),
+                       textcoords="offset points", color=INK2, fontsize=9)
+    from matplotlib.ticker import FixedLocator, NullLocator, FormatStrFormatter
+    ax[1].set(xscale="log", xlabel="domain radius R", ylabel="growth rate",
+              title="growth rates of mode 0 and mode 1")
+    ax[1].xaxis.set_major_locator(FixedLocator(P.R_list))
+    ax[1].xaxis.set_minor_locator(NullLocator())
+    ax[1].xaxis.set_major_formatter(FormatStrFormatter("%g"))
+    ax[1].legend(fontsize=8)
+    fig.savefig(os.path.join(folder, "compare01_rates.png"))
+    plt.close(fig)
+    print(f"written to {folder}/: R*/input.hcl R*/sol.dat compare01.csv compare01_time.png compare01_rates.png")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("study", choices=["modes", "radius", "compare01"])
+    for name, val in [("theta", 1.0), ("delta", 1.0), ("a", 1.0), ("b", 4.0), ("d3", 0.01),
+                      ("d4", 0.01), ("gamma3", 1.0), ("gamma4", 0.5), ("kappa", 8.0),
+                      ("phis", 25.0), ("c0", 1.0), ("R", 1.0), ("dt", 0.01), ("T", 15.0)]:
+        ap.add_argument("--" + name, type=float, default=val)
+    ap.add_argument("--init", type=float, default=None,
+                    help="N_V of the point source (default: 1e-9 if R0 > 1, 1e-5 if R0 <= 1)")
+    ap.add_argument("--dim", type=int, default=1, choices=[1, 2, 3])
+    ap.add_argument("--Nx", type=int, default=100)
+    ap.add_argument("--ntol", type=float, default=1e-14, help="newton_tol of the input file")
+    ap.add_argument("--kmax", type=int, default=8)
+    ap.add_argument("--R-list", dest="R_list", type=float, nargs="+",
+                    default=[0.2, 0.25, 0.3, 0.4, 0.6, 1.0, 2.0])
+    ap.add_argument("--exe", default=find_exe())
+    ap.add_argument("--out", default=os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "runs", "mu_study")))
+    P = ap.parse_args()
+    if not os.path.exists(P.exe):
+        sys.exit(f"TumorDynRun not found at {P.exe}; give its path with --exe")
+    P.exe = os.path.abspath(P.exe)
+    if P.init is None:
+        P.init = 1e-9 if R0(P) > 1 else 1e-5
+    os.makedirs(P.out, exist_ok=True)
+    {"modes": study_modes, "radius": study_radius, "compare01": study_compare01}[P.study](P)
+
+
+if __name__ == "__main__":
+    main()
