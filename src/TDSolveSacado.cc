@@ -1146,6 +1146,21 @@ bool TDSolveSacado::setup_ic_potassium(void) {
   setic_unif_cell("B3",0.0);
   setic_unif_cell("P", 0.0);
   setic_unif_cell("V", 0.0);
+
+  // Smooth radial virus perturbation for P110 experiments
+  VarPars& varPars = tdCoef->probVarParVals[prob_name];
+  if (varPars["V"].find("init_eps") != varPars["V"].end()) {
+    DType eps = varPars["V"]["init_eps"];
+    DType* r_c = varcoord["V"];
+    int num = varsizes["V"];
+
+    for (int i = 0; i < num; i++) {
+      DType q = 1.0 - r_c[i] * r_c[i];
+      (*H_data_var["V"][0])[i] = eps * (1.0 + q * q);
+    }
+    return invalid_ic;
+  }
+
   DType rho     = 1.0;
   if (tdCoef->probVarParVals[prob_name].find("global") != tdCoef->probVarParVals[prob_name].end() &&
       tdCoef->probVarParVals[prob_name]["global"].find("ie_ratio") != tdCoef->probVarParVals[prob_name]["global"].end()) {
