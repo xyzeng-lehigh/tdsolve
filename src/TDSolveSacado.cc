@@ -1147,6 +1147,37 @@ bool TDSolveSacado::setup_ic_potassium(void) {
   setic_unif_cell("P", 0.0);
   setic_unif_cell("V", 0.0);
 
+  // Experiment 02: nonconstant equilibrium benchmark
+  VarPars& exp2Pars = tdCoef->probVarParVals[prob_name];
+  if (exp2Pars["V"].find("init_ell") != exp2Pars["V"].end()) {
+    DType ell = exp2Pars["V"]["init_ell"];
+    DType eps = exp2Pars["V"]["init_eps"];
+    DType scale = tdCoef->theta;
+
+    if (scale != 1.0 || eps < 0.0 ||
+        (ell != -0.1 && ell != 0.1))
+      throw std::runtime_error("Invalid Experiment 02 parameters");
+
+    for (int i = 0; i < varsizes["V"]; ++i) {
+      DType r = varcoord["V"][i];
+      DType z = 1.0 - r*r;
+      DType q = 1.0 + z*z;
+      DType lapq = 8.0*(2.0*r*r - 1.0);
+      DType A = (1.0+ell)/(2.0-ell) *
+                (1.0+ell-0.1*lapq/q);
+      DType I = eps*A*q/(1.0+ell);
+
+      if (A < 0.0 || I < 0.0 || A+I > 1.0)
+        throw std::runtime_error("Invalid initial cell fractions");
+
+      (*H_data_var["B1"][0])[i] = A;
+      (*H_data_var["B2"][0])[i] = I;
+      (*H_data_var["B3"][0])[i] = 1.0-A-I;
+      (*H_data_var["V"][0])[i] = eps*q;
+    }
+    return invalid_ic;
+  }
+
   // Smooth radial virus perturbation for P110 experiments
   VarPars& varPars = tdCoef->probVarParVals[prob_name];
   if (varPars["V"].find("init_eps") != varPars["V"].end()) {
