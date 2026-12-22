@@ -1147,7 +1147,7 @@ bool TDSolveSacado::setup_ic_potassium(void) {
   setic_unif_cell("P", 0.0);
   setic_unif_cell("V", 0.0);
 
-  // Experiment 02: nonconstant equilibrium benchmark
+  // Experiments 02 and 03: nonconstant equilibrium benchmarks
   VarPars& exp2Pars = tdCoef->probVarParVals[prob_name];
   if (exp2Pars["V"].find("init_ell") != exp2Pars["V"].end()) {
     DType ell = exp2Pars["V"]["init_ell"];
@@ -1155,7 +1155,7 @@ bool TDSolveSacado::setup_ic_potassium(void) {
     DType scale = tdCoef->theta;
 
     if (scale != 1.0 || eps < 0.0 ||
-        (ell != -0.1 && ell != 0.1))
+        (ell != -0.1 && ell != 0.0 && ell != 0.1))
       throw std::runtime_error("Invalid Experiment 02 parameters");
 
     for (int i = 0; i < varsizes["V"]; ++i) {
