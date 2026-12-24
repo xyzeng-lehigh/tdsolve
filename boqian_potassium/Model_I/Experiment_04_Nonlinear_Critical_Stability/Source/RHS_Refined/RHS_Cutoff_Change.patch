@@ -1,0 +1,14 @@
+--- TDSolveSacado_baseline.cc
++++ TDSolveSacado_rhs_refined.cc
+@@ -215,7 +215,10 @@
+     DType cur_res = sys.getRhsNorm();
+     if ( tdLin->Print )
+       fprintf( stdout, "Iter 0: Current Residual %10.20f\n", cur_res );
+-    if ( cur_res >= TOL_ZERO ) {
++    const DType rhs_cutoff =
++        (prob_name == "potassium") ? 1e-16 : TOL_ZERO;
++
++    if ( cur_res >= rhs_cutoff ) {
+       sys.solve();
+       if ( tdLin->Print )
+         fprintf( stdout, "Iter 1: Current Residual %10.20f\n", sys.getResNorm() );

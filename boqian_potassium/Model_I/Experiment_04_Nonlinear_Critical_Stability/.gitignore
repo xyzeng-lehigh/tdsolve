@@ -1,0 +1,11 @@
+# Keep original large data locally; track verified gzip copies.
+/Resolution/Refined_Spatial/Heterogeneous/eps_1e-5/Nx_400/sol.dat
+/Resolution/Refined_Spatial/Homogeneous/eps_1e-5/Nx_400/sol.dat
+/Resolution/Refined_Temporal/Heterogeneous/eps_1e-5/dt_0.0025/rad.dat
+/Resolution/Refined_Temporal/Heterogeneous/eps_1e-5/dt_0.005/rad.dat
+/Resolution/Refined_Temporal/Homogeneous/eps_1e-5/dt_0.0025/rad.dat
+/Resolution/Refined_Temporal/Homogeneous/eps_1e-5/dt_0.005/rad.dat
+/Resolution/Temporal/Heterogeneous/eps_1e-5/dt_0.0025/rad.dat
+/Resolution/Temporal/Heterogeneous/eps_1e-5/dt_0.005/rad.dat
+/Resolution/Temporal/Homogeneous/eps_1e-5/dt_0.0025/rad.dat
+/Resolution/Temporal/Homogeneous/eps_1e-5/dt_0.005/rad.dat

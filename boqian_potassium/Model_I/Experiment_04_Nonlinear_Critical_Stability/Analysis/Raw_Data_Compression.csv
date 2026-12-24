@@ -1,0 +1,11 @@
+Original,Compressed,Original_Bytes,Compressed_Bytes,Original_SHA256
+Resolution/Refined_Spatial/Heterogeneous/eps_1e-5/Nx_400/sol.dat,Resolution/Refined_Spatial/Heterogeneous/eps_1e-5/Nx_400/sol.dat.gz,97273501,28725680,c7d5109318345031ec7141fd0e898d082d94f2e7da20fd377566142ef592dee4
+Resolution/Refined_Spatial/Homogeneous/eps_1e-5/Nx_400/sol.dat,Resolution/Refined_Spatial/Homogeneous/eps_1e-5/Nx_400/sol.dat.gz,97264646,16311628,a5af67decff9f9ecb41940edc2b818feb9320eb5649c6b21d476a5ed8b204325
+Resolution/Refined_Temporal/Heterogeneous/eps_1e-5/dt_0.0025/rad.dat,Resolution/Refined_Temporal/Heterogeneous/eps_1e-5/dt_0.0025/rad.dat.gz,126984308,25410652,9207c99f76b2ed6822a63cc00fad7df18416a7b9648cb4fb32554d54de76327b
+Resolution/Refined_Temporal/Heterogeneous/eps_1e-5/dt_0.005/rad.dat,Resolution/Refined_Temporal/Heterogeneous/eps_1e-5/dt_0.005/rad.dat.gz,63487450,12387157,e1d0d5234667341e2bae6bbe5b3438c6f8af3ea0f978ae215c2a6949fc4ad384
+Resolution/Refined_Temporal/Homogeneous/eps_1e-5/dt_0.0025/rad.dat,Resolution/Refined_Temporal/Homogeneous/eps_1e-5/dt_0.0025/rad.dat.gz,126984308,25410652,9207c99f76b2ed6822a63cc00fad7df18416a7b9648cb4fb32554d54de76327b
+Resolution/Refined_Temporal/Homogeneous/eps_1e-5/dt_0.005/rad.dat,Resolution/Refined_Temporal/Homogeneous/eps_1e-5/dt_0.005/rad.dat.gz,63487450,12387157,e1d0d5234667341e2bae6bbe5b3438c6f8af3ea0f978ae215c2a6949fc4ad384
+Resolution/Temporal/Heterogeneous/eps_1e-5/dt_0.0025/rad.dat,Resolution/Temporal/Heterogeneous/eps_1e-5/dt_0.0025/rad.dat.gz,126984308,25410652,9207c99f76b2ed6822a63cc00fad7df18416a7b9648cb4fb32554d54de76327b
+Resolution/Temporal/Heterogeneous/eps_1e-5/dt_0.005/rad.dat,Resolution/Temporal/Heterogeneous/eps_1e-5/dt_0.005/rad.dat.gz,63487450,12387157,e1d0d5234667341e2bae6bbe5b3438c6f8af3ea0f978ae215c2a6949fc4ad384
+Resolution/Temporal/Homogeneous/eps_1e-5/dt_0.0025/rad.dat,Resolution/Temporal/Homogeneous/eps_1e-5/dt_0.0025/rad.dat.gz,126984308,25410652,9207c99f76b2ed6822a63cc00fad7df18416a7b9648cb4fb32554d54de76327b
+Resolution/Temporal/Homogeneous/eps_1e-5/dt_0.005/rad.dat,Resolution/Temporal/Homogeneous/eps_1e-5/dt_0.005/rad.dat.gz,63487450,12387157,e1d0d5234667341e2bae6bbe5b3438c6f8af3ea0f978ae215c2a6949fc4ad384

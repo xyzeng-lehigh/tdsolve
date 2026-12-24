@@ -1,0 +1,13 @@
+Group,Study,Metric,D1,D2,Observed_Order,Interpretation
+Homogeneous,Temporal,Mean_Displacement,3.3862935233663904e-09,1.8121806832915865e-09,0.9019802249042095,Observed order for selected observable
+Homogeneous,Temporal,Maximum_Displacement,3.388590852360096e-09,1.8169881155216672e-09,0.8991364691449215,Observed order for selected observable
+Homogeneous,Temporal,Maximum_Excursion,3.388590852360096e-09,1.8169881155216672e-09,0.8991364691449215,Observed order for selected observable
+Homogeneous,Spatial,Mean_Displacement,1.7255530337934033e-11,1.1952161482753354e-11,0.5297872695106463,Uniform spatial case: order not diagnostic
+Homogeneous,Spatial,Maximum_Displacement,1.7215451286745065e-11,1.1934564447813045e-11,0.5285580840933934,Uniform spatial case: order not diagnostic
+Homogeneous,Spatial,Maximum_Excursion,1.7215395775593834e-11,1.1934619958964277e-11,0.5285467217405677,Uniform spatial case: order not diagnostic
+Heterogeneous,Temporal,Mean_Displacement,4.473149073369598e-09,2.3205649068991363e-09,0.9468147880996797,Observed order for selected observable
+Heterogeneous,Temporal,Maximum_Displacement,4.4733252102524546e-09,2.3205510291113285e-09,0.9468802230849409,Observed order for selected observable
+Heterogeneous,Temporal,Maximum_Excursion,4.4733252102524546e-09,2.3205510291113285e-09,0.9468802230849409,Observed order for selected observable
+Heterogeneous,Spatial,Mean_Displacement,6.042962796826146e-09,1.5165519395843319e-09,1.9944611512841484,Observed order for selected observable
+Heterogeneous,Spatial,Maximum_Displacement,6.067885083282931e-09,1.5227880623136514e-09,1.9944785980967477,Observed order for selected observable
+Heterogeneous,Spatial,Maximum_Excursion,6.067885083282931e-09,1.5227880623136514e-09,1.9944785980967477,Observed order for selected observable

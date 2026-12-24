@@ -1,0 +1,7 @@
+Group,Metric,All_4_Slope,Smallest_2_Slope,Theoretical_Slope
+Homogeneous,Mean_Displacement,0.4926973848340068,0.4980176508446247,0.5
+Homogeneous,Maximum_Displacement,0.49269738468073737,0.498017650387201,0.5
+Homogeneous,Maximum_Excursion,0.49269738468073737,0.498017650387201,0.5
+Heterogeneous,Mean_Displacement,0.49159546863141923,0.49781385456911637,0.5
+Heterogeneous,Maximum_Displacement,0.4948300706871549,0.4986717841190909,0.5
+Heterogeneous,Maximum_Excursion,0.4948300706871549,0.4986717841190909,0.5

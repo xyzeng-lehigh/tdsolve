@@ -1,0 +1,9 @@
+Group,Epsilon,T,T90,T90_times_sqrt_epsilon,Method,All_4_LogLog_Slope
+Homogeneous,0.01,200.0,50.620183285275104,5.062018328527511,First crossing of 90% of finite-T mean displacement; linear interpolation,-0.5041457929325024
+Homogeneous,0.001,650.0,163.17131192656694,5.159929944857488,First crossing of 90% of finite-T mean displacement; linear interpolation,-0.5041457929325024
+Homogeneous,0.0001,2000.0,519.0808307717696,5.190808307717695,First crossing of 90% of finite-T mean displacement; linear interpolation,-0.5041457929325024
+Homogeneous,1e-05,6500.0,1649.2226647006505,5.215299989226232,First crossing of 90% of finite-T mean displacement; linear interpolation,-0.5041457929325024
+Heterogeneous,0.01,200.0,43.65184051410422,4.365184051410423,First crossing of 90% of finite-T mean displacement; linear interpolation,-0.5047000202695809
+Heterogeneous,0.001,650.0,141.12710653189362,4.462830962300101,First crossing of 90% of finite-T mean displacement; linear interpolation,-0.5047000202695809
+Heterogeneous,0.0001,2000.0,449.37035556458574,4.493703555645857,First crossing of 90% of finite-T mean displacement; linear interpolation,-0.5047000202695809
+Heterogeneous,1e-05,6500.0,1427.8128958685086,4.515140823505305,First crossing of 90% of finite-T mean displacement; linear interpolation,-0.5047000202695809
